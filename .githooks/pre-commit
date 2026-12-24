@@ -1,0 +1,17 @@
+#!/bin/sh
+# Reject forced additions of unrelated files, even if .gitignore was bypassed.
+set -eu
+git diff --cached --name-only --no-renames --diff-filter=ACMT | while IFS= read -r file; do
+  case "$file" in
+    .gitignore|.gitattributes|.githooks/pre-commit|README.md|build.py|WebView2-LICENSE.txt|WebView2-NOTICE.txt|src/Onyx.cpp|src/Onyx.rc|src/Onyx.ico|src/app.css|src/app.js|src/index.html|src/ru.json|docs/onyx.svg|docs/graph.png|docs/table.png) ;;
+    *) echo "Onyx privacy check: unapproved file. Review staged paths before committing." >&2; exit 1 ;;
+  esac
+  case "$(git ls-files -s -- "$file" | cut -d ' ' -f1)" in
+    100644|100755) ;;
+    *) echo "Onyx privacy check: regular files only." >&2; exit 1 ;;
+  esac
+done
+if git grep --cached -I -q -E '(gh[pousr]_[a-zA-Z0-9]{30,}|github_pat_[a-zA-Z0-9_]{40,}|BEGIN [A-Z ]*PRIVATE KEY|"pass"[[:space:]]*:[[:space:]]*"[^"]+|"items"[[:space:]]*:[[:space:]]*\[\{)' -- src docs README.md build.py; then
+  echo "Onyx privacy check: possible secret or exported account data in staged files." >&2
+  exit 1
+fi

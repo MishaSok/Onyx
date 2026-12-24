@@ -1,0 +1,22 @@
+# Onyx is public. New files are private by default, including all build output.
+*
+!/.gitignore
+!/.gitattributes
+!/.githooks/
+!/.githooks/pre-commit
+!/README.md
+!/build.py
+!/WebView2-LICENSE.txt
+!/WebView2-NOTICE.txt
+!/src/
+!/src/Onyx.cpp
+!/src/Onyx.ico
+!/src/Onyx.rc
+!/src/app.css
+!/src/app.js
+!/src/index.html
+!/src/ru.json
+!/docs/
+!/docs/onyx.svg
+!/docs/graph.png
+!/docs/table.png

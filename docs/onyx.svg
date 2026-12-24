@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" role="img" aria-labelledby="title description">
+<title id="title">Onyx</title>
+<desc id="description">An animated network connects mail, a calendar, a cloud account and two profiles.</desc>
+<defs>
+ <linearGradient id="bg" x2="1" y2=".3"><stop stop-color="#13121e"/><stop offset="1" stop-color="#24192f"/></linearGradient>
+ <linearGradient id="ink"><stop stop-color="#a899ff"/><stop offset="1" stop-color="#ffa4cf"/></linearGradient>
+ <radialGradient id="aura"><stop stop-color="#a570ff" stop-opacity=".25"/><stop offset="1" stop-color="#5a4083" stop-opacity="0"/></radialGradient>
+ <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#c6a9ff" opacity=".16"/></pattern>
+ <g id="avatar"><circle cy="-11" r="12"/><path d="M-23 21a23 18 0 0 1 46 0Z"/></g>
+ <path id="a" d="M798 182C707 182 752 83 657 83"/>
+ <path id="b" d="M798 182C726 182 735 265 628 265"/>
+ <path id="c" d="M798 182C862 182 864 143 932 143"/>
+ <path id="d" d="M932 143C1017 143 1010 67 1103 67"/>
+ <path id="e" d="M932 143C1014 143 985 257 1071 257"/>
+ <style>
+ .beam{stroke-dasharray:12 340;stroke-dashoffset:20;opacity:0;animation:pass 5s ease-in-out infinite}
+ .mid{animation-delay:.7s}.right{animation-delay:1.55s}.late{animation-delay:2.1s}
+ @keyframes pass{0%{stroke-dashoffset:20;opacity:0}4%,24%{opacity:1}32%,100%{stroke-dashoffset:-240;opacity:0}}
+ .wave{animation:wake 5s ease-out infinite;opacity:0;transform-origin:0 0}.second{animation-delay:1.5s}
+ @keyframes wake{0%{transform:scale(.88);opacity:0}4%{opacity:.9}29%,100%{transform:scale(1.65);opacity:0}}
+ .net{animation:drift 8s ease-in-out infinite}
+ @keyframes drift{0%,100%{transform:translateY(-3px)}50%{transform:translateY(4px)}}
+ @media(prefers-reduced-motion:reduce){.beam,.wave,.net{animation:none}}
+ </style>
+</defs>
+<rect width="1200" height="340" rx="26" fill="url(#bg)"/>
+<rect width="1200" height="340" rx="26" fill="url(#grid)"/>
+<ellipse cx="872" cy="170" rx="360" ry="260" fill="url(#aura)"/>
+<g font-family="Segoe UI,Arial,sans-serif">
+ <text x="74" y="81" font-size="16" letter-spacing="4" font-weight="600" fill="#cbaaff">ACCOUNT GRAPH</text>
+ <text x="67" y="196" font-weight="700" font-size="112" letter-spacing="-6" fill="#fcf9ff">Onyx</text>
+ <text x="75" y="265" font-size="26" fill="#d5cde4">See how your accounts connect.</text>
+</g>
+<g class="net">
+ <g fill="none" stroke="#ad95ec" stroke-width="2.5" stroke-linecap="round">
+  <use href="#a"/><use href="#b"/><use href="#c"/><use href="#d" stroke="#e99ec6"/><use href="#e" stroke="#e99ec6"/>
+  <g stroke="white" stroke-width="5"><use href="#a" class="beam"/><use href="#b" class="beam mid"/><use href="#c" class="beam mid"/><use href="#d" class="beam right"/><use href="#e" class="beam late"/></g>
+ </g>
+ <g fill="#211c32" stroke="#bca2ff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+  <circle cx="657" cy="83" r="32"/><path d="M642 72h30v22h-30zM642 73l15 11 15-11"/>
+  <circle cx="628" cy="265" r="30"/><path d="M619 275a8 8 0 0 1-1-16 10 10 0 0 1 20 2 7 7 0 0 1 0 14z"/>
+  <g stroke="#ffb1d5"><circle cx="1103" cy="67" r="30"/><path d="M1090 57h26v23h-26zM1090 64h26m-19-11v8m12-8v8"/>
+  <circle cx="1071" cy="257" r="31"/><path d="M1057 245h28v21h-16l-9 6v-6h-3zM1064 252h14m-14 7h8"/></g>
+ </g>
+ <g transform="translate(798 182)"><circle class="wave" r="50" fill="none" stroke="#ae96ff" stroke-width="2"/><circle r="51" fill="#211d31" stroke="#ae96ff"/><circle r="44" fill="#b09bff"/><use href="#avatar" fill="#221b38"/></g>
+ <g transform="translate(932 143)"><circle class="wave second" r="50" fill="none" stroke="#ff9fcf" stroke-width="2"/><circle r="51" fill="#231c31" stroke="#ffadd7"/><circle r="44" fill="#f3a5d1"/><use href="#avatar" fill="#291b37"/></g>
+</g>
+</svg>
