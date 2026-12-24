@@ -1,5 +1,23 @@
 <!doctype html><html lang="[[en]]"><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline';style-src 'unsafe-inline'; img-src data:">
 <style>@@STYLE@@</style>
-<body><div id=shell><div class=rail id=rail></div><aside id=left></aside><main><header id=tabs></header><div id=view></div></main><aside id=right class=hide><div id=batch></div><header id=rhead></header><div id=editor class=scroll></div><footer id=accountFooter><button id=deleteAccountBtn>[[Delete account]]</button></footer></aside></div><dialog id=modal></dialog>
+<body>
+<section id="gate">
+ <div class="gateCard">
+  <img id="gateBrand" width="56" height="56" alt="Onyx">
+  <h2 id="gateTitle">Onyx</h2>
+  <p id="gateHelp"></p>
+  <form id="gateForm" hidden autocomplete="off">
+   <label for="master">[[Master password]]</label>
+   <input type="password" id="master" required maxlength="1024" spellcheck="false" autocomplete="off">
+   <div id="confirmBox">
+    <label for="repeatPassword">[[Confirm password]]</label>
+    <input type="password" id="repeatPassword" required maxlength="1024" autocomplete="new-password">
+   </div>
+   <p role="alert" id="gateError"></p>
+   <button id="gateSubmit" type="submit" class="primary">[[Unlock]]</button>
+  </form>
+ </div>
+</section>
+<div id=shell><div class=rail id=rail></div><aside id=left></aside><main><header id=tabs></header><div id=view></div></main><aside id=right class=hide><div id=batch></div><header id=rhead></header><div id=editor class=scroll></div><footer id=accountFooter><button id=deleteAccountBtn>[[Delete account]]</button></footer></aside></div><dialog id=modal></dialog>
 <div id=tour hidden><div id=light></div><section id=coach role=region aria-live=polite aria-label="[[Tutorial]]"></section></div>
 <script>@@SCRIPT@@</script></body></html>

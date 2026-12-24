@@ -21,11 +21,127 @@ let state,A,a,mode='graph',query='',idx=0,dirty=false,timer,waiting=0,closing=fa
 let filter=0,quickIndex=0
 const find=id=>A.find(v=>v.id===id),visible=()=>A.filter(v=>(!filter||(filter===1?v.fav:!v.links.length))&&[v.name,v.user,...v.notes.flatMap(n=>[n.title,n.body])].join(' ').toLowerCase().includes(query.toLowerCase()))
 function progress(t,p){if($('saveState')){$('saveState').textContent=t;$('saveState').classList.toggle('pending',p)}}
-function changed(){if(preview||training)return;progress('[[Saving]]…',true);dirty=true;clearTimeout(timer);timer=setTimeout(flush,370)}
+function changed(){if(!authorized||preview||training)return;progress('[[Saving]]…',true);dirty=true;clearTimeout(timer);timer=setTimeout(flush,370)}
 function flush(){if(training)return;clearTimeout(timer);if(dirty&&!preview){waiting++;send(JSON.stringify(state))}dirty=false}
 function theme(t){if(state.still)resetPulses();state.theme=t;document.body.dataset.theme=t;document.body.classList.toggle('still',!!state.still);send(t==='light'?'light':'dark')}
+let authorized=false,gateMode='',locking=false,applying=false
+let releaseState='idle',releaseVersion='',appVersion='1.0.1',lastActivity=0
+const gate=$('gate'),intervals=[1,2,5,10,15,30,60]
+function showGate(kind){
+ gateMode=kind;authorized=false;locking=false
+ if($('modal').open)$('modal').close()
+ mask();$('shell').inert=true;gate.hidden=false
+ const create=kind==='create'||kind==='migrate'
+ $('gateBrand').src=brand
+ $('gateTitle').textContent=kind==='broken'?'[[Cannot open this database]]':create?'[[Create a master password]]':'[[Unlock Onyx]]'
+ $('gateHelp').textContent=kind==='broken'?'[[The database was left unchanged. Check access to your Windows profile.]]':create?
+ (kind==='migrate'?'[[This will protect your existing data. Earlier versions will no longer open it.]] ':'')+
+ '[[Use at least 12 characters. There is no password reset.]]':'[[Enter your master password to open your accounts.]]'
+ $('gateForm').reset();$('gateForm').hidden=kind==='broken'
+ $('confirmBox').hidden=!create;$('repeatPassword').disabled=!create
+ $('master').autocomplete=create?'new-password':'off'
+ $('gateSubmit').disabled=false
+ $('gateSubmit').textContent=create?'[[Protect and open]]':'[[Unlock]]'
+ $('gateError').textContent=''
+ if(kind!=='broken')$('master').focus()
+}
+$('gateForm').onsubmit=e=>{
+ e.preventDefault()
+ if($('gateSubmit').disabled||gateMode==='broken')return
+ const create=gateMode!=='unlock',field=$('master')
+ if(create&&Array.from(field.value.trim()).length<12){$('gateError').textContent='[[Use at least 12 characters.]]';return}
+ if(create&&field.value!==$('repeatPassword').value){$('gateError').textContent='[[Passwords do not match.]]';return}
+ $('gateSubmit').disabled=true;$('gateError').textContent='[[Opening…]]'
+ send('auth:'+field.value);$('gateForm').reset()
+}
+function openGate(){
+ authorized=true;gate.hidden=true;$('shell').inert=false;lastActivity=performance.now()
+ if(!preview)send('timeout:'+state.idleMinutes)
+}
+function lockNow(){
+ if(preview||!authorized||locking||applying)return
+ if(training)endTour()
+ if($('modal').open)$('modal').close()
+ locking=true;mask();stopMotion();resetPulses();cancelAnimationFrame(raf)
+ $('shell').inert=true;gate.hidden=false;$('gateForm').hidden=true
+ $('gateTitle').textContent='[[Locked]]';$('gateHelp').textContent=''
+ flush();authorized=false;send('lock')
+}
+for(const type of ['pointermove','pointerdown','keydown','wheel','input']){
+ document.addEventListener(type,e=>{
+  if(!authorized||preview||!e.isTrusted||document.hidden)return
+  const t=performance.now()
+  if(t-lastActivity>500){lastActivity=t;send('activity')}
+ },true)
+}
+const releaseText={
+ checking:'[[Checking GitHub Releases…]]',current:'[[You have the latest version.]]',
+ available:'[[Update available]]',downloading:'[[Downloading and verifying…]]',
+ prepared:'[[Verified. Ready to restart.]]',
+ checkError:'[[Could not check GitHub Releases. Try again later.]]',
+ downloadError:'[[Download or integrity check failed. Nothing was installed.]]',
+ installError:'[[Cannot replace the app. Move it to a writable folder and try again.]]'
+}
+function updateUI(){
+ if(!authorized||preview)return
+ const available=['available','prepared'].includes(releaseState)
+ if($('versionBadge')){
+  $('versionBadge').hidden=!available
+  $('versionBadge').textContent=releaseVersion+' ↑'
+ }
+ if(!$('updateText'))return
+ $('updateText').textContent=(releaseText[releaseState]||'GitHub Releases')+(available?' · '+releaseVersion:'')
+ const btn=$('updateAction')
+ btn.disabled=applying||['checking','downloading'].includes(releaseState)
+ btn.textContent=available?'[[Update and restart]]':'[[Check for updates]]'
+}
+function installReady(){
+ if(!applying||waiting||dirty||!authorized)return
+ send('apply')
+}
+function updateClick(){
+ if(!authorized||preview)return
+ if(!['available','prepared'].includes(releaseState)){send('check');return}
+ if(!confirm('[[Install the verified update and restart Onyx? Your master password will be required.]]'))return
+ if(releaseState==='prepared')prepareRestart()
+ else{releaseState='downloading';updateUI();send('download')}
+}
+function prepareRestart(){
+ if(!authorized||locking||closing||applying)return
+ if(training)endTour()
+ applying=true;stopMotion();cancelAnimationFrame(raf);mask()
+ $('shell').inert=true;updateUI();flush();installReady()
+}
+function securitySettings(){
+ if(preview)return
+ const section=document.createElement('section')
+ section.innerHTML='<hr><h3>[[Security]]</h3><label for=idleMinutes>[[Lock after inactivity in Onyx]]</label><select id=idleMinutes>'+intervals.map(n=>'<option value="'+n+'">'+n+' [[min]]</option>').join('')+'</select><button id=lockNow class=tree>'+I('shield')+'[[Lock now]] · Ctrl + L</button><hr><h3>Onyx '+appVersion+'</h3><p class=muted id=updateText></p><button id=updateAction class=primary></button>'
+ $('modal').prepend(section)
+ $('idleMinutes').value=state.idleMinutes
+ $('idleMinutes').onchange=e=>{state.idleMinutes=+e.target.value;send('timeout:'+state.idleMinutes);changed();flush()}
+ $('lockNow').onclick=lockNow;$('updateAction').onclick=updateClick;updateUI()
+}
+function securityMessage(s){
+ if(s.startsWith('gate:')){showGate(s.substring(5));return true}
+ if(s==='auth:failed'){
+  $('gateError').textContent=gateMode==='unlock'?'[[Incorrect password or unreadable database.]]':'[[Setup failed. Check disk access. Your original data is unchanged.]]'
+  $('gateSubmit').disabled=false;$('master').focus();return true
+ }
+ if(s==='auth:resume'){openGate();dirty=true;flush();return true}
+ if(s==='idle'){applying=false;lockNow();return true}
+ if(s.startsWith('version:')){
+  const requested=releaseState==='downloading'
+  ;[,appVersion,releaseState,releaseVersion]=s.split(':')
+  if(releaseState==='installError'){applying=false;$('shell').inert=!authorized}
+  updateUI()
+  if(requested&&releaseState==='prepared'&&authorized)prepareRestart()
+  return true
+ }
+ return false
+}
+
 function settings(){
- $('modal').innerHTML='<h2>[[Settings]]</h2><label>[[Appearance]]</label>'+['dark','light','night','plum'].map((t,i)=>'<button class="tree '+(state.theme===t?'active':'')+'" onclick="theme(this.value);changed();settings()" value="'+t+'"><span style="background:'+['#ac8bff','#e1ddec','#69d8cd','#ef9cce'][i]+';width:16px;height:16px;border-radius:50%"></span>'+['[[Dark]]','[[Light]]','[[Midnight]]','[[Plum]]'][i]+'</button>').join('')+'<hr><label class=row><input type=checkbox style="width:auto" '+(!state.still?'checked':'')+' onchange="state.still=!this.checked;theme(state.theme);if(state.still)stopMotion();else wake();changed()"> [[Smooth animations]]</label><hr><label>[[Help]]</label><button id=replayTour class=tree onclick="startTour()">'+I('book')+'[[Take the tour]]</button>';show()}
+ $('modal').innerHTML='<h2>[[Settings]]</h2><label>[[Appearance]]</label>'+['dark','light','night','plum'].map((t,i)=>'<button class="tree '+(state.theme===t?'active':'')+'" onclick="theme(this.value);changed();settings()" value="'+t+'"><span style="background:'+['#ac8bff','#e1ddec','#69d8cd','#ef9cce'][i]+';width:16px;height:16px;border-radius:50%"></span>'+['[[Dark]]','[[Light]]','[[Midnight]]','[[Plum]]'][i]+'</button>').join('')+'<hr><label class=row><input type=checkbox style="width:auto" '+(!state.still?'checked':'')+' onchange="state.still=!this.checked;theme(state.theme);if(state.still)stopMotion();else wake();changed()"> [[Smooth animations]]</label><hr><label>[[Help]]</label><button id=replayTour class=tree onclick="startTour()">'+I('book')+'[[Take the tour]]</button>';securitySettings();show()}
 function show(){if(!$('modal').open){if(training)$('modal').show();else $('modal').showModal()}}
 $('modal').onclick=e=>{if(e.target===$('modal'))$('modal').close()}
 const brand="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAI9ElEQVR4nO2b21NURx7H8xckqFxEBkEcQHAgIipXDRoHbzgMKARK8Y7KNUajsjsQL4kG1HgpLgNqEhPUJLtbJZuUD9kqtzQvqWD5kKekNlvlw5ZmfdiymE3l9bf17eGMZ+Z0n+4ep4K6oepbRdV48Hy+0/3r3+/X3S+99PuP/Kepvieuqb5nW1N9z43GDV33vWs7iKs17WGqlqqNr9VBeSxqtVVjbdd9vOPku8bFCvxovffg44qyRlrgclNO5tJJlTPNg5xlIWU7Syl7rqESyoIyoGKmTKYiypxjaAk5oXRoMdNcKG1RSBlphZQx29BCmmMotYApnWkBpTsWsP+zdHEN1XkOPMa7R21EU32PF+Cli2spN2sZ5WYtfebhoTTHq0GlvEoL81dRnWc/jPDqwh9du7KZ8nJWPLfwaSn5NDslnz3nrthKYNKCD4I/3/BMs/KYlEzAUHkR4aHUWS5yv8ZM4E8HBAvM+Rdh2PPgITy/MRgTrIERwyPagLfpjTY6e/oy3fzqDn1z+x7TzS/v0NnTl6ixvuWZgE9Nns9U4HJbp4Lx7evAL1pQSefOXKZ//uMh/foL2erRzwH64NRFKshfMaXwDqZc6yhA4oB1XhV+b3MXPfr5v1JwnhHNO96eUnjHzFwqLvRgFGwzG3BDNck5fuS8NnikLvqvTxk85ExfBANuhAxAevtbwRsa8V9/Kvji/Dra6RmimuXdlDWnVBk+ZWYOU0Pt4fshA5DHqwx7GdRPPz6gq5+MMeF32b/ftf2ANnx2Rjmd2HOXPjtKdB06QvRhV4CK8jYqw6ck5VBV5V6KMMA+4MnmfN/JIXIkucLk6+qVxoT2xhHaUztMu6GaoJohL+SnXdVPtNPjt8Bfg94hunw4QJnpJUrwKUnz+AaIljpEezsQfOOR8Ib8/aO2z35/i+gvJ4n+DJ0g+hP0HtEX707qONHn0DGizyAO/LUeoqs9RNXLfErws3gG2K3zsqWuqLBSaAA+s3t24j+xgb/aTbRt7aASPN8AmyRHNpdF8IZkz3/z+dPDj3YTLZm/QQl+VmK22IDI9BYZngwgN7NECI/PZM+f7h1WXupqKrq58Md2jivDBw3YYzJgTbswt0d6KwPgBUDVQAjd+ftdrXXe+5rPAu9MK1aGT+YZICpskNfLAP79MEAbPNst8O6Kjewz2fO3Jw3QSXIM+FEf0VbMfQ345MQsjgGCqk7FAPNq0NnqY8Lvqs/BAN0Mz4D/FAasGdSCtzHAWtKiqlMFiVYhAzTSWwP+0z/CgAEt+OSECAOqmQH8eh4lrQzgyxu32FzHNDALIwGfyYOgXzu3N+ChLYYBivAzEzKtBoiaGajn7cDtcgDzSmBnxI6t+7QLGwP+kz8QbVk9oAXPN8Cmk4OUNfKlkeHJwFVWhEcPA1FVdQb8EwPU4QUGiNtYaGaYX/re3R+04Q3dvjUe9rdO9fqjKmkN+CtdRE2rBrTgZ8Y7+QaIenjo5JhHgd26LxOeNX/7rnll2vCY7wb8lcMmAxThk2CAO8IAWQMTnZxYR/8327ujgocM+I+ZAf1a8AID5N1bdHJiBX9t9K9RwyPgGfAfHyLaXNmvBZ8UP5fWWQxQbF2PxMAEVfjKog6W5BzdPs50ZBv0HRvyBvxHkwbowCfNgAG7zQa0abWu0cnhrQwyYc7Lhn1mWjEray8eDIQtdeY5b4b/6CDRJne/Fnwi3wC9vv2ZvhEtcER7WcBDQ4OBm5IcGTw02DlBKwpbleETZ2RYDdDdtDjTNxyRzQ2zqu62ScjwVJOct94YC0tvVeE/fDuoyweIdqy9ogTPN0BzxybSgKdpXccCHrq0n2jHmitSeIEBejs2pyMNiBIew14Gf67tAe1eP0rNVaN0tuWBEP7SW0FVFOy1hU+cPodvgM6ODc8AXXgEPNmcr1/ea0mm6ip6hfAX9xFdaJ2gtOQCIXyCxYDVbdrbVZjzZgOi2bFBtLeD37JKnHHuWjfKhYdG3iRqWH5BCM83QHOvjmuAZkkrW+pcc8WVpiujUggPnd87IYRPmJ4eboDHZIDqdhUifJgBmvBIcmQBT1ZXiOCHO4NaktPIhU+YJjBAZ6/OaoBeSYsMTxbtnanibjMbATbw/g6i+orzXPh4ngG6G5WRBuiWtEhtZUsdgp3IgE0rh2zhoU7v37jw8dPSOAZo7tJyDdAobAwD7DO8AJXnW7vNrxd2SuH97USH6r7lwgcNaDYb0Kq9S2sxQLOqQ2GjmuS0e8do88oh9q0fqLulBD/UZhhghY+P4xqgDu/KKWeprqW21yhpUdXpZHiygBcJD3VUf82FnxE322qAzuGESPgnJviU6/nIkjYSfqAjwL75qhJf2DQoy9tO64p91OoZowstASH8YCtR3bJzXHgIxwGtBijAr1pZF5OGyE/3xPBIcuxWAENORwm1rB/jwkOLshu48HwDFOCx1J16fygmBkBX37HCV5X6tPuMteW9Fvj3tvxLCD/jlVS+ASoHkjDXY2XA+M1w+O7N41E3W49s+iEEP9BCtHHpOSH8dJ4Bqqex5s8rFW54ouXdd3JwUgMh9Ro6AfWHdLynnzUzjIC32R19t7lx+VAI/szOCXIk5gnhBQao1/OVr1t3fQGfm6W3RY0WFjo5Txvtzd88VO5qtoWf/ooj3ADctNCt5+dnl1Bnm4/63h8k9wr1kxm87i06ObGCryo6JoWHGmoOPTkmh0OD2ByNxSFEXXijhYVOzm8Fj/cKOyiJY6O4ZjJV8EYPD50cNDN04THnVYY9NO1lBy3Mr7QclY3DHZuphDd6eOjkoJmBel4Gj6UO0V4W8Mzw015OoQ1V+6xH5nGEHHdsphI+soeHeh4lLao65PUQ0ltkeHZJjh18jrOUf3MkOAr2P0ZN8CzAizo5otxeBR5/i/vtm0zw4m7NiwgPVZQ1iK/MmKcCTHhB4dVvjuGCEdLj5x0ef0sL3jwdcLUEd2yeV3gEvMk5r3dx0mQCuzoLI3DNBDctnnV4vBfW+Unw6K/Ocoxgl6dx0wIHja3aI5c7qHVMuzXVHBLyeJ6Q3sb08vT/w8//ABWKSxrYjkTYAAAAAElFTkSuQmCC"
@@ -124,6 +240,7 @@ document.addEventListener('click',e=>{
 },true)
 document.addEventListener('keydown',e=>{
  if(!training)return
+ if(e.ctrlKey&&e.code==='KeyL'){e.preventDefault();e.stopImmediatePropagation();lockNow();return}
  if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)endTour();return}
  if(e.key==='Tab'){
   e.preventDefault()
@@ -139,7 +256,7 @@ document.addEventListener('keydown',e=>{
 
 function shell(){
  $('rail').innerHTML='<img alt="Onyx" title="Onyx" src="'+brand+'">'+B('panel','[[Sidebar]]',"$('left').classList.toggle('hide')")+B('plus','[[New account]]','add()')+B('search','[[Quick switcher]] · Ctrl K','quick()')+B('graph','[[Graph]]',"tab('graph')")+B('table','[[Table]]',"tab('table')")+'<div class=flex></div>'+B('settings','[[Settings]]','settings()')
- $('left').innerHTML='<header>'+I('folder')+'<b class=flex>Onyx</b><button id=choose onclick="if(multi)endMulti();else{switchMulti(true);refreshAccountList();render()}">[[Select]]</button>'+B('plus','[[New account]]','add()')+'</header><div style="padding:13px 12px 4px"><input placeholder="[[Search]]…   Ctrl F" id=q oninput="query=this.value;refreshAccountList();render();fit()"></div><div id=filters></div><div class=scroll id=tree></div><footer>'+I('shield')+'<span class=flex id=saveState>[[Saved]]</span></footer>'
+ $('left').innerHTML='<header>'+I('folder')+'<b class=flex>Onyx</b><button id=choose onclick="if(multi)endMulti();else{switchMulti(true);refreshAccountList();render()}">[[Select]]</button>'+B('plus','[[New account]]','add()')+'</header><div style="padding:13px 12px 4px"><input placeholder="[[Search]]…   Ctrl F" id=q oninput="query=this.value;refreshAccountList();render();fit()"></div><div id=filters></div><div class=scroll id=tree></div><footer>'+I('shield')+'<span class=flex id=saveState>[[Saved]]</span><button hidden id=versionBadge onclick="settings()"></button></footer>'
  $('rhead').innerHTML=I('file')+'<span class=flex>[[Account]]</span><button id=fav title="[[Add to favorites]]" onclick="favorite()">'+I('star')+'</button>'+B('close','[[Close panel]] (Esc)',"closeInspector()")
  refreshAccountList();tab(mode)
 }
@@ -643,6 +760,8 @@ function quick(){
 }
 function jump(id,i){$('modal').close();resetFilter();select(id,true);if(i>=0){idx=i;notes();expandNote()}}
 document.onkeydown=e=>{
+ if(!authorized)return
+ if(e.ctrlKey&&e.code==='KeyL'){e.preventDefault();lockNow();return}
  if(training)return
  if(!$('modal').open){
   if(e.key==='Escape'&&!e.isComposing){
@@ -658,12 +777,15 @@ document.onkeydown=e=>{
 if(e.ctrlKey&&e.code==='KeyK'){e.preventDefault();quick()}if(e.ctrlKey&&e.code==='KeyN'&&!$('modal').open){e.preventDefault();add()}if(e.ctrlKey&&e.code==='KeyS'){e.preventDefault();flush()}if(e.ctrlKey&&e.code==='KeyF'){e.preventDefault();$('left').classList.remove('hide');$('q').focus()}}
 chrome.webview.addEventListener('message',e=>{
  let s=e.data
+ if(securityMessage(s))return
  if(s==='closing'){if(training)endTour();stopMotion();closing=true;flush();if(!waiting)send('exit');return}
- if(s==='saved'){waiting--;if(training&&!closing)return;if(!waiting&&!dirty)progress('[[Saved]]',false);if(closing&&!waiting)send('exit');return}
- if(s==='error'){waiting--;if(training)endTour();dirty=true;closing=false;progress('[[Save failed]]',true);alert('[[Could not save your data. Check free disk space and press]] Ctrl+S.');return}
+ if(s==='saved'){waiting--;if(applying){installReady();return}if(training&&!closing)return;if(!waiting&&!dirty)progress('[[Saved]]',false);if(closing&&!waiting)send('exit');return}
+ if(s==='error'){waiting--;applying=false;$('shell').inert=!authorized;if(training)endTour();dirty=true;closing=false;progress('[[Save failed]]',true);alert('[[Could not save your data. Check free disk space and press]] Ctrl+S.');return}
  preview=s==='demo'||s==='demo-table'
  state=preview?{items:['[[Mail]]','[[Work]]','[[Photos]]','[[Music]]','[[Cloud]]','[[Messages]]','[[Games]]','[[Development]]','[[Calendar]]'].map((name,id)=>({name,id,user:['mail','studio','photos','music','cloud','chat','play','dev','calendar'][id]+'@example.test',pass:'',x:Math.cos(id*2.4)*108*Math.sqrt(id),y:Math.sin(id*2.4)*108*Math.sqrt(id),icon:['mail','work','camera','music','cloud','chat','game','code','star'][id],links:[[1,2,4,5],[0,7,8],[0,4], [6],[0,2],[0,6],[3,5],[1],[1]][id],notes:[{title:'[[Profile settings]]',body:'[[Primary address for notifications]].'},{title:'[[Change history]]',body:''}]}))}:JSON.parse(s)
- A=state.items;state.library??=[];for(let v of A)rememberIcon(v.image);theme(state.theme||'dark');shell();if(preview){
+ if(!intervals.includes(state.idleMinutes))state.idleMinutes=5
+ openGate()
+ A=state.items;state.library??=[];for(let v of A)rememberIcon(v.image);theme(state.theme||'dark');shell();updateUI();if(preview){
   state.frozen=true
   theme('plum')
   A[0].fav=A[1].fav=true

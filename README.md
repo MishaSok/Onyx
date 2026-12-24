@@ -10,6 +10,14 @@ Which services still use your old email address? Link them to that mailbox in On
 
 Onyx is a Windows desktop app written in C++ with an embedded WebView2 interface. You add accounts and links yourself. No Onyx sign-in or cloud sync is required.
 
+## Onyx 1.0.1
+
+**Coming from 4.7?** The project has moved to a new version sequence. Install **1.0.1** manually once. The historical tag `v4.7.0` is excluded from automatic update offers.
+
+- Set a master password for your local vault and enter it each time Onyx opens.
+- Lock immediately with **Ctrl + L** or choose an inactivity timeout.
+- Check GitHub Releases in the background and install an update from Settings.
+
 ## Explore the graph
 
 ![Onyx in the Plum theme showing a mailbox connected to work, photos, cloud storage and messages](docs/graph.png)
@@ -28,6 +36,7 @@ Choose **Select** or hold **Ctrl** while clicking. Link the selection to a commo
 
 | Shortcut | Action |
 | --- | --- |
+| Ctrl + L | Lock the vault immediately |
 | Ctrl + N | Add an account |
 | Ctrl + F | Focus the account filter |
 | Ctrl + K | Jump to an account or note |
@@ -39,19 +48,38 @@ Choose **Select** or hold **Ctrl** while clicking. Link the selection to a commo
 
 1. Download one of the two executables from [Releases](https://github.com/MishaSok/Onyx/releases). Both use the same local database. Close the other build before switching languages.
 2. Run the executable on Windows x64. If needed, install the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
-3. Follow the first-run tour. It uses temporary practice accounts. Replay it from **Settings → Take the tour**.
+3. Create and confirm a master password of at least 12 characters. **There is no password reset.** Keep a copy in a safe place outside Onyx.
+4. Follow the first-run tour. It uses temporary practice accounts. Replay it from **Settings → Take the tour**.
 
 ## Where your data lives
 
 Onyx stores accounts, optional passwords, notes, custom icons and preferences in `%LOCALAPPDATA%\OrbitAccounts\accounts.dat`. The folder name is retained for compatibility with earlier versions. Moving the executable to another folder on the same PC does not move your data.
 
-The database is encrypted with Windows DPAPI for the current user. This does **not** prevent someone using your unlocked Windows session from opening Onyx. There is no separate master password. Do not rely on copying the database alone to restore access under another Windows profile.
+### Master password and locking
+
+The app uses [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) with additional entropy derived from the master password using [Windows CNG](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptderivekeypbkdf2). PBKDF2-HMAC-SHA256 uses 600,000 iterations and a random 32-byte salt. The file contains a format marker, the salt and protected data. The app does not save the master password or derived key in a configuration file.
+
+Unlocking requires both the master password and access to the original Windows profile. The app clears its session key on lock. Protect your Windows account as well. This does not protect an unlocked session against malicious software. These builds have not undergone an independent security audit.
+
+Under **Settings → Security**, choose **1, 2, 5, 10, 15, 30 or 60 minutes**. The default is **5 minutes**. Only activity inside Onyx resets this timer. Use **Lock now** before leaving your computer.
+
+### Upgrading an existing vault
+
+Close older builds first. At the first launch, set the password yourself before allowing anyone else to use the Windows session. Onyx reads the previous database, encrypts a temporary copy, verifies the decrypted contents and keeps a protected migration snapshot beside the database before replacing it. The snapshot also requires your new password and Windows profile. **Earlier builds cannot open the new format.** Older backup files created before this migration retain their original protection. Store them securely.
+
+### In-app updates
+
+Onyx checks the [latest public release](https://github.com/MishaSok/Onyx/releases/latest) on startup, even before unlock. It sends a normal HTTPS request without your GitHub credentials or vault contents. You can work offline if the check fails.
+
+Open **Settings → Check for updates**. When an update is available, choose **Update and restart** and confirm. Onyx downloads the matching language build, checks the size and SHA-256 digest from the GitHub Releases API, waits for pending saves and replaces the executable in its existing folder. It keeps the previous executable with a `.previous` suffix. The vault stays in Local AppData. Enter your master password again after restart.
+
+Use a folder where you can write files. If automatic installation fails, close Onyx and download the latest executable manually. Packages are unsigned. The integrity check relies on the GitHub repository and HTTPS, not a separate publisher signature.
 
 **Keep real data out of Git.** Never attach your database, backups, WebView2 profile or personal screenshots to an issue. The screenshots here use fictional accounts under `example.test`.
 
 ## Build from source
 
-Use an **x64 Native Tools Command Prompt for Visual Studio** with the Desktop development with C++ workload, Windows SDK and Python 3.10 or later.
+Use an **x64 Native Tools Command Prompt for Visual Studio** with the Desktop development with C++ workload, Windows 10/11 SDK with C++/WinRT and Python 3.10 or later.
 
 ```bat
 git clone https://github.com/MishaSok/Onyx.git
@@ -66,9 +94,15 @@ The build script verifies a pinned Microsoft WebView2 SDK package, embeds the in
 | Source | Purpose |
 | --- | --- |
 | [Onyx.cpp](src/Onyx.cpp) | Windows host, encrypted storage and WebView2 bridge |
+| [vault.hpp](src/vault.hpp) | Password derivation, encryption and verified migration |
+| [update.hpp](src/update.hpp) | Release lookup, integrity checks and executable replacement |
 | [app.js](src/app.js) | Graph simulation, onboarding, search and editing |
 | [app.css](src/app.css) · [index.html](src/index.html) | Themes and layout |
 | [ru.json](src/ru.json) | Russian translations for the English strings in double brackets |
+
+### Verify a build
+
+After building the English executable, run `python tests/smoke.py` from the same x64 developer prompt. It uses a temporary test profile, a random test password, fictional records and a local update fixture. It tests setup, migration, incorrect passwords, manual locking, simulated inactivity, restart and replacement of a disposable executable. It never uses your normal database or downloads a release.
 
 ### Safe screenshots and commits
 

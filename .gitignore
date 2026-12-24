@@ -20,3 +20,8 @@
 !/docs/onyx.svg
 !/docs/graph.png
 !/docs/table.png
+
+!/src/vault.hpp
+!/src/update.hpp
+!/tests/
+!/tests/smoke.py

@@ -59,7 +59,8 @@ def build(lang):
                     str(SRC / "Onyx.rc")], cwd=target, check=True)
     name = "Onyx.exe" if lang == "en" else "Onyx-ru.exe"
     subprocess.run(["cl", "/nologo", "/std:c++20", "/utf-8", "/EHsc", "/MT", "/O2",
-                    "/I" + str(native / "include"), "Onyx.cpp", "Onyx.res", "advapi32.lib",
+                    "/I" + str(native / "include"), "/I" + str(SRC),
+                    *(["/DONYX_RU"] if lang == "ru" else []), "Onyx.cpp", "Onyx.res", "advapi32.lib",
                     str(native / "x64/WebView2LoaderStatic.lib"), "/Fe:" + name,
                     "/link", "/SUBSYSTEM:WINDOWS", "/MANIFEST:EMBED"], cwd=target, check=True)
     print(target / name)

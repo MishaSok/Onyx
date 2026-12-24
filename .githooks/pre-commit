@@ -3,7 +3,7 @@
 set -eu
 git diff --cached --name-only --no-renames --diff-filter=ACMT | while IFS= read -r file; do
   case "$file" in
-    .gitignore|.gitattributes|.githooks/pre-commit|README.md|build.py|WebView2-LICENSE.txt|WebView2-NOTICE.txt|src/Onyx.cpp|src/Onyx.rc|src/Onyx.ico|src/app.css|src/app.js|src/index.html|src/ru.json|docs/onyx.svg|docs/graph.png|docs/table.png) ;;
+    .gitignore|.gitattributes|.githooks/pre-commit|README.md|build.py|WebView2-LICENSE.txt|WebView2-NOTICE.txt|src/Onyx.cpp|src/vault.hpp|src/update.hpp|tests/smoke.py|src/Onyx.rc|src/Onyx.ico|src/app.css|src/app.js|src/index.html|src/ru.json|docs/onyx.svg|docs/graph.png|docs/table.png) ;;
     *) echo "Onyx privacy check: unapproved file. Review staged paths before committing." >&2; exit 1 ;;
   esac
   case "$(git ls-files -s -- "$file" | cut -d ' ' -f1)" in
