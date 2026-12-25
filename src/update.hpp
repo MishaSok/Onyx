@@ -12,7 +12,7 @@
 
 namespace updates {
 using Bytes = std::vector<BYTE>;
-constexpr wchar_t version[] = L"1.0.1";
+constexpr wchar_t version[] = L"1.0.2";
 #ifdef ONYX_RU
 constexpr wchar_t asset[] = L"Onyx-ru.exe";
 #else
@@ -50,7 +50,7 @@ struct Http {
     ~Http(){if(h)WinHttpCloseHandle(h);}
 };
 inline bool get(const wchar_t* host,const S& path,size_t limit,Bytes& bytes) {
-    Http session{WinHttpOpen(L"Onyx/1.0.1",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+    Http session{WinHttpOpen(L"Onyx/1.0.2",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
         WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0)};
     if(!session.h)return false;
     WinHttpSetTimeouts(session.h,5000,8000,15000,30000);

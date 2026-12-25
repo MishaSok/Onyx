@@ -143,3 +143,10 @@ body[data-theme=light] .networkArt{--cool:#3886de!important}
 #modal section hr:first-child{display:none}
 #modal section{border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:16px}
 #idleMinutes option{background:var(--panel)}
+
+#vaultForm p,#reviewCopy p,#copyStatus{font-size:13px;line-height:1.55;margin:12px 0}
+#vaultForm label{display:block;margin:14px 0 6px}
+#vaultError,#copyStatus{color:var(--accent)}
+#reviewCopy .row{padding:5px 0}
+#reviewCopy b{font-variant-numeric:tabular-nums;color:var(--accent)}
+#copyStatus:empty{display:none}

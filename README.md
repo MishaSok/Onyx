@@ -10,11 +10,12 @@ Which services still use your old email address? Link them to that mailbox in On
 
 Onyx is a Windows desktop app written in C++ with an embedded WebView2 interface. You add accounts and links yourself. No Onyx sign-in or cloud sync is required.
 
-## Onyx 1.0.1
+## Onyx 1.0.2
 
-**Coming from 4.7?** The project has moved to a new version sequence. Install **1.0.1** manually once. The historical tag `v4.7.0` is excluded from automatic update offers.
+**Coming from 4.7?** The project has moved to a new version sequence. Install the current release manually once. The historical tag `v4.7.0` is excluded from automatic update offers.
 
-- Set a master password for your local vault and enter it each time Onyx opens.
+- Change your master password from Settings and unlock your vault each time Onyx opens.
+- [Move your entire vault to another computer](#move-to-another-computer) with a password-protected backup.
 - Lock immediately with **Ctrl + L** or choose an inactivity timeout.
 - Check GitHub Releases in the background and install an update from Settings.
 
@@ -55,7 +56,19 @@ Choose **Select** or hold **Ctrl** while clicking. Link the selection to a commo
 
 Onyx stores accounts, optional passwords, notes, custom icons and preferences in `%LOCALAPPDATA%\OrbitAccounts\accounts.dat`. The folder name is retained for compatibility with earlier versions. Moving the executable to another folder on the same PC does not move your data.
 
+### Move to another computer
+
+1. Open **Settings → Portable backups → Create encrypted backup**. Choose a new `.onyx` filename. Enter your current master password and choose a separate backup password of at least 12 characters. **There is no recovery for either password.**
+2. Wait for verification. The file includes accounts, saved credentials, all notes, links, favorites, graph positions, settings and the entire custom icon library, including unused icons. Onyx encrypts the full vault with AES-256-GCM using a random 12-byte nonce and a 16-byte authentication tag. The backup password uses PBKDF2-HMAC-SHA256 with a fresh 32-byte salt and 600,000 iterations. The file is independent of the source Windows profile.
+3. Transfer the file securely. Keep its password separately. On the destination PC, launch Onyx 1.0.2 or newer and set or enter the **destination** master password. Finish or skip the tour.
+4. Choose **Settings → Restore from backup**. Select the file, enter the destination master password and backup password, then review the counts. **Replace and lock** replaces all local data and settings, including favorites. There is no merge. Sign back in using the destination master password. Check the restored data before deleting anything on the original PC.
+
+Before replacement, Onyx saves the destination database as `accounts.dat.before-restore-*.bak` next to `accounts.dat`. This is a local recovery snapshot tied to the destination Windows profile and master password at that time. To roll back, close Onyx, preserve the current database under another name and copy the snapshot to `accounts.dat` in the same folder.
+
 ### Master password and locking
+
+Choose **Settings → Security → Change master password**, enter the current password and confirm a different new password of at least 12 characters. Onyx verifies the re-encrypted vault before replacing the active file. Existing portable backups and local snapshots retain their previous passwords.
+
 
 The app uses [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) with additional entropy derived from the master password using [Windows CNG](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptderivekeypbkdf2). PBKDF2-HMAC-SHA256 uses 600,000 iterations and a random 32-byte salt. The file contains a format marker, the salt and protected data. The app does not save the master password or derived key in a configuration file.
 
@@ -102,7 +115,7 @@ The build script verifies a pinned Microsoft WebView2 SDK package, embeds the in
 
 ### Verify a build
 
-After building the English executable, run `python tests/smoke.py` from the same x64 developer prompt. It uses a temporary test profile, a random test password, fictional records and a local update fixture. It tests setup, migration, incorrect passwords, manual locking, simulated inactivity, restart and replacement of a disposable executable. It never uses your normal database or downloads a release.
+After building the English executable, run `python tests/smoke.py` from the same x64 developer prompt. It uses a temporary test profile, a random test password, fictional records and a local update fixture. It tests setup, migration, incorrect passwords, manual locking, password rotation, portable backup, corrupted files, restore cancellation, simulated inactivity, restart and replacement of a disposable executable. It never uses your normal database or downloads a release.
 
 ### Safe screenshots and commits
 

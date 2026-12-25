@@ -25,7 +25,7 @@ function changed(){if(!authorized||preview||training)return;progress('[[Saving]]
 function flush(){if(training)return;clearTimeout(timer);if(dirty&&!preview){waiting++;send(JSON.stringify(state))}dirty=false}
 function theme(t){if(state.still)resetPulses();state.theme=t;document.body.dataset.theme=t;document.body.classList.toggle('still',!!state.still);send(t==='light'?'light':'dark')}
 let authorized=false,gateMode='',locking=false,applying=false
-let releaseState='idle',releaseVersion='',appVersion='1.0.1',lastActivity=0
+let releaseState='idle',releaseVersion='',appVersion='1.0.2',lastActivity=0
 const gate=$('gate'),intervals=[1,2,5,10,15,30,60]
 function showGate(kind){
  gateMode=kind;authorized=false;locking=false
@@ -115,13 +115,104 @@ function prepareRestart(){
 function securitySettings(){
  if(preview)return
  const section=document.createElement('section')
- section.innerHTML='<hr><h3>[[Security]]</h3><label for=idleMinutes>[[Lock after inactivity in Onyx]]</label><select id=idleMinutes>'+intervals.map(n=>'<option value="'+n+'">'+n+' [[min]]</option>').join('')+'</select><button id=lockNow class=tree>'+I('shield')+'[[Lock now]] · Ctrl + L</button><hr><h3>Onyx '+appVersion+'</h3><p class=muted id=updateText></p><button id=updateAction class=primary></button>'
+ section.innerHTML='<hr><h3>[[Security]]</h3><label for=idleMinutes>[[Lock after inactivity in Onyx]]</label><select id=idleMinutes>'+intervals.map(n=>'<option value="'+n+'">'+n+' [[min]]</option>').join('')+'</select><button id=lockNow class=tree>'+I('shield')+'[[Lock now]] · Ctrl + L</button><button class=tree id=rotateKey>'+I('shield')+'[[Change master password]]</button><hr><h3>[[Portable backups]]</h3><button class=tree id=saveCopy>'+I('folder')+'[[Create encrypted backup]]</button><button class=tree id=openCopy>'+I('file')+'[[Restore from backup]]</button><p class=muted role=status id=copyStatus></p><hr><h3>Onyx '+appVersion+'</h3><p class=muted id=updateText></p><button id=updateAction class=primary></button>'
  $('modal').prepend(section)
  $('idleMinutes').value=state.idleMinutes
  $('idleMinutes').onchange=e=>{state.idleMinutes=+e.target.value;send('timeout:'+state.idleMinutes);changed();flush()}
+ $('rotateKey').onclick=()=>vaultForm('rotate')
+ $('saveCopy').onclick=()=>send('vault:save')
+ $('openCopy').onclick=()=>send('vault:open')
  $('lockNow').onclick=lockNow;$('updateAction').onclick=updateClick;updateUI()
 }
+let vaultBusy=false
+const vaultText={
+ wrong:'[[Incorrect current master password.]]',
+ invalid:'[[Incorrect backup password or invalid backup. No changes were made.]]',
+ exists:'[[Choose a new file name. Existing backups are never overwritten.]]',
+ error:'[[Operation failed. Check file access and free space.]]',
+ changed:'[[Master password changed. Existing backups retain their passwords.]]',
+ created:'[[Encrypted backup created and verified.]]'
+}
+function vaultBack(){
+ if(vaultBusy)return
+ send('vault:cancel');settings()
+}
+function vaultForm(kind){
+ const rotate=kind==='rotate',restore=kind==='import'
+ const title=rotate?'[[Change master password]]':restore?'[[Restore from backup]]':'[[Create encrypted backup]]'
+ const info=rotate?'[[Use at least 12 characters. Existing backups keep their original passwords.]]':
+ restore?'[[Enter the master password for this computer and the password used to create the backup. Review the contents before replacing your data.]]':
+ '[[Choose a separate password of at least 12 characters. You will need it on the other computer. It cannot be recovered.]]'
+ const field=(id,label,fresh)=>'<label for="'+id+'">'+label+'</label><input id="'+id+'" type=password maxlength=1024 autocomplete="'+(fresh?'new-password':'off')+'" required>'
+ $('modal').innerHTML='<form id=vaultForm autocomplete=off><h2>'+title+'</h2><p class=muted>'+info+'</p>'+
+ field('currentKey','[[Current master password]]',false)+field('nextKey',rotate?'[[New master password]]':'[[Backup password]]',!restore)+
+ (restore?'':field('confirmKey','[[Repeat password]]',true))+
+ '<p id=vaultError role=alert></p><div class=row><button type=button onclick="vaultBack()">[[Cancel]]</button><div class=flex></div><button id=vaultGo class=primary>'+(rotate?'[[Change password]]':restore?'[[Review backup]]':'[[Create backup]]')+'</button></div></form>'
+ $('modal').scrollTop=0;$('currentKey').focus()
+ $('vaultForm').onsubmit=e=>{
+  e.preventDefault()
+  if(vaultBusy||!authorized)return
+  const key=$('nextKey').value,current=$('currentKey').value
+  if(!restore){
+   if([...key].length<12)return $('vaultError').textContent='[[Use at least 12 characters.]]'
+   if(key!==$('confirmKey').value)return $('vaultError').textContent='[[Passwords do not match.]]'
+   if(key===current)return $('vaultError').textContent='[[Choose a password different from your current master password.]]'
+  }
+  flush();vaultBusy=true;$('vaultGo').disabled=true;$('vaultError').textContent='[[Working…]]'
+  send('vault:'+kind+'\n'+current+'\n'+key)
+  $('vaultForm').reset()
+ }
+}
+function reviewBackup(raw){
+ let summary
+ try{
+  const data=JSON.parse(raw),items=data.items,library=data.library??[]
+  const isImage=v=>typeof v==='string'&&/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(v)
+  const ids=new Set(items.map(v=>v.id)),icons=new Set(library)
+  if(ids.size!==items.length||!Array.isArray(library)||!library.every(isImage))throw Error()
+  if(data.forces&&Object.values(data.forces).some(v=>!Number.isFinite(v)))throw Error()
+  if(data.theme!=null&&typeof data.theme!=='string')throw Error()
+  let notes=0,links=0
+  for(const v of items){
+   if(!Number.isSafeInteger(v.id)||v.id<0||![v.x,v.y].every(Number.isFinite)||
+     ![v.name,v.user,v.pass,v.icon??''].every(x=>typeof x==='string')||
+     !v.notes.every(n=>typeof n.title==='string'&&typeof n.body==='string')||
+     !v.links.every(id=>id!==v.id&&ids.has(id)))throw Error()
+   if(v.image){if(!isImage(v.image))throw Error();icons.add(v.image)}
+   notes+=v.notes.length;links+=v.links.filter(id=>id<v.id).length
+  }
+  summary=[['[[Accounts]]',items.length],['[[Notes]]',notes],['[[Links]]',links],['[[My icons]]',icons.size]]
+ }catch{
+  vaultBack();$('copyStatus').textContent=vaultText.invalid;return
+ }
+ $('modal').innerHTML='<section id=reviewCopy><h2>[[Restore from backup]]</h2>'+
+ summary.map(([k,n])=>'<div class=row><span class=flex>'+k+'</span><b>'+n+'</b></div>').join('')+
+ '<hr><p>[[This replaces all local accounts and settings. Onyx will keep an encrypted local snapshot and lock. Unlock with the current master password for this computer.]]</p><p id=vaultError role=alert></p><div class=row><button onclick="vaultBack()">[[Cancel]]</button><div class=flex></div><button id=vaultGo class=primary>[[Replace and lock]]</button></div></section>'
+ $('vaultGo').onclick=()=>{vaultBusy=true;$('vaultGo').disabled=true;send('vault:commit')}
+}
+$('modal').addEventListener('cancel',e=>{if(vaultBusy)e.preventDefault()})
+$('modal').addEventListener('close',()=>{
+ if($('vaultForm')||$('reviewCopy')){
+  $('modal').replaceChildren();send('vault:cancel')
+ }
+})
 function securityMessage(s){
+ if(s.startsWith('vault:')||s.startsWith('preview:')){
+  vaultBusy=false
+  if(!authorized||!$('modal').open)return true
+  const result=s.slice(6)
+  if(s.startsWith('preview:'))reviewBackup(s.slice(8))
+  else if(result==='import'||result==='export')vaultForm(result)
+  else if(result==='created'||result==='changed'){
+   settings();$('copyStatus').textContent=vaultText[result];$('copyStatus').scrollIntoView({block:'nearest'})
+  }else if(result!=='cancel'){
+   if($('vaultGo'))$('vaultGo').disabled=false
+   const status=$('vaultError')||$('copyStatus')
+   if(status)status.textContent=vaultText[result]
+  }
+  return true
+ }
+
  if(s.startsWith('gate:')){showGate(s.substring(5));return true}
  if(s==='auth:failed'){
   $('gateError').textContent=gateMode==='unlock'?'[[Incorrect password or unreadable database.]]':'[[Setup failed. Check disk access. Your original data is unchanged.]]'
@@ -774,6 +865,7 @@ document.onkeydown=e=>{
    if(e.key==='Delete'&&multi){requestDelete(selectedItems());return}
   }
  }
+if($('vaultForm')||$('reviewCopy'))return
 if(e.ctrlKey&&e.code==='KeyK'){e.preventDefault();quick()}if(e.ctrlKey&&e.code==='KeyN'&&!$('modal').open){e.preventDefault();add()}if(e.ctrlKey&&e.code==='KeyS'){e.preventDefault();flush()}if(e.ctrlKey&&e.code==='KeyF'){e.preventDefault();$('left').classList.remove('hide');$('q').focus()}}
 chrome.webview.addEventListener('message',e=>{
  let s=e.data

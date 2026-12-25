@@ -162,6 +162,80 @@ void authMessage(S& msg){
  vault::wipe(payload);
  notifyVersion();
 }
+namespace transfer {
+constexpr UINT picker=WM_APP+24;
+S file;
+bool exporting=false;
+vault::Secret pending;
+void reset(){file.clear();vault::wipe(pending.text);}
+void pick(bool save){
+ if(!ready||handoff||!vault::session.open)return;
+ reset();
+ ComPtr<IFileDialog> dlg;
+ if(FAILED(CoCreateInstance(save?CLSID_FileSaveDialog:CLSID_FileOpenDialog,nullptr,
+      CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&dlg)))){sendUI(L"vault:error");return;}
+ COMDLG_FILTERSPEC types[]={{L"Onyx (*.onyx)",L"*.onyx"}};
+ dlg->SetFileTypes(1,types);dlg->SetDefaultExtension(L"onyx");
+ dlg->SetOptions(FOS_FORCEFILESYSTEM|FOS_DONTADDTORECENT|FOS_PATHMUSTEXIST|FOS_NOCHANGEDIR|
+                 (save?FOS_NOREADONLYRETURN:FOS_FILEMUSTEXIST));
+ if(save){
+    SYSTEMTIME t;GetLocalTime(&t);
+    wchar_t name[80];
+    swprintf_s(name,L"Onyx-%04u-%02u-%02u-%02u%02u%02u.onyx",t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond);
+    dlg->SetFileName(name);
+ }
+ auto hr=dlg->Show(win);
+ if(!ready||handoff||!vault::session.open)return;
+ if(hr==HRESULT_FROM_WIN32(ERROR_CANCELLED)){sendUI(L"vault:cancel");return;}
+ ComPtr<IShellItem> item;
+ PWSTR name=nullptr;
+ if(FAILED(hr)||FAILED(dlg->GetResult(&item))||FAILED(item->GetDisplayName(SIGDN_FILESYSPATH,&name))){
+    sendUI(L"vault:error");return;
+ }
+ file=name;CoTaskMemFree(name);
+ if(save&&GetFileAttributes(file.c_str())!=INVALID_FILE_ATTRIBUTES){reset();sendUI(L"vault:exists");return;}
+ exporting=save;
+ sendUI(save?L"vault:export":L"vault:import");
+}
+void action(S& msg){
+ if(msg==L"vault:cancel"){reset();return;}
+ if(handoff||failed||GetTickCount64()-activity>=timeoutMinutes*60000ULL){
+    reset();sendUI(L"vault:error");return;
+ }
+ if(msg==L"vault:open"||msg==L"vault:save"){
+    PostMessage(win,picker,msg==L"vault:save",0);return;
+ }
+ if(msg==L"vault:commit"){
+    bool ok=!pending.text.empty()&&vault::restore(path,pending.text);
+    reset();
+    if(!ok){sendUI(L"vault:error");return;}
+    vault::session.clear();ready=false;
+    if(FAILED(web->NavigateToString(page)))PostMessage(win,WM_APP+20,0,0);
+    return;
+ }
+ vault::wipe(pending.text);
+ auto first=msg.find(L'\n'),second=msg.find(L'\n',first+1);
+ if(first==S::npos||second==S::npos)return;
+ S op=msg.substr(0,first);
+ vault::Secret current{msg.substr(first+1,second-first-1)},secret{msg.substr(second+1)},data;
+ vault::wipe(msg);
+ if(!vault::verify(path,current.text,data.text)){sendUI(L"vault:wrong");return;}
+ if(op==L"vault:rotate"&&secret.text!=current.text&&vault::rotate(path,secret.text,data.text)){
+    reset();sendUI(L"vault:changed");return;
+ }
+ if(op==L"vault:export"&&exporting&&!file.empty()&&vault::backup::save(file,secret.text,data.text)){
+    reset();sendUI(L"vault:created");return;
+ }
+ if(op==L"vault:import"&&!exporting&&!file.empty()){
+    if(!vault::backup::load(file,secret.text,pending.text)||!validPayload(pending.text)){
+        vault::wipe(pending.text);sendUI(L"vault:invalid");return;
+    }
+    S message=L"preview:"+pending.text;
+    sendUI(message);vault::wipe(message);return;
+ }
+ sendUI(L"vault:error");
+}
+}
 void handleMessage(S& msg){
  if(msg==L"ready"&&!ready){
     ready=true;
@@ -175,6 +249,10 @@ void handleMessage(S& msg){
  if(demo){if(msg==L"shot")SetTimer(win,1,1000,nullptr);return;}
  if(!vault::session.open){
     if(msg.starts_with(L"auth:"))authMessage(msg);
+    return;
+ }
+ if(msg.starts_with(L"vault:")){
+    try{transfer::action(msg);}catch(...){transfer::reset();sendUI(L"vault:error");}
     return;
  }
  if(msg==L"activity"&&!handoff){
@@ -191,7 +269,7 @@ void handleMessage(S& msg){
     failed=!validPayload(msg)||!vault::write(path,msg);sendUI(failed?L"error":L"saved");
  }
  else if(msg==L"lock"){
-    vault::session.clear();handoff=false;
+    transfer::reset();vault::session.clear();handoff=false;
     if(failed)prompt();
     else{
         ready=false;
@@ -216,6 +294,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
  case updates::complete:
    updates::finish(reinterpret_cast<updates::Result*>(l));
    notifyVersion();return 0;
+ case transfer::picker:transfer::pick(w!=0);return 0;
  case WM_CLOSE:if(web&&ready&&(vault::session.open||failed)){web->PostWebMessageAsString(L"closing");return 0;}break;
  case WM_DESTROY:PostQuitMessage(0);return 0;
  case WM_TIMER:
